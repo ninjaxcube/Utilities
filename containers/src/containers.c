@@ -327,6 +327,30 @@ int8_t queue_dequeue(queue_t * p_queue, void ** p_data)
 	return 0;
 }
 
+void * queue_peek(queue_t * p_queue)
+{
+	return (p_queue->p_head) ? p_queue->p_head->p_data : NULL;
+}
+
+void queue_destroy(queue_t ** pp_queue)
+{
+	if (NULL == pp_queue || NULL == *pp_queue)
+	{
+		return;
+	}
+
+	queue_t * p_queue = *pp_queue;
+	void * p_data = NULL;
+
+	while (queue_dequeue(p_queue, &p_data) == 0)
+	{
+		free(p_data);
+	}
+
+	free(p_queue);
+	*pp_queue = NULL;
+}
+
 uint64_t hash_fnv1a(const void *key, uint32_t len)
 {
     const uint8_t *bytes = (const uint8_t *)key;
