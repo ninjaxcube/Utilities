@@ -36,26 +36,41 @@ static void * worker_thread(void * arg)
 int8_t threadpool_init(threadpool_t ** pp_pool, const uint32_t thread_count)
 {
     int8_t result = 0;
-    *pp_pool = (threadpool_t *)malloc(sizeof(threadpool_t));
+
+    if (NULL == pp_pool || NULL != *pp_pool || 0 == thread_count)
+    {
+        return -1;
+    }
+
+    /* calloc zeroes p_threads / p_task_queue so cleanup can free them safely */
+    *pp_pool = (threadpool_t *)calloc(1, sizeof(threadpool_t));
     threadpool_t * p_pool = *pp_pool;
 
     if (NULL == p_pool)
+    {
+        return -1;
+    }
+
+    p_pool->thread_count = thread_count;
+
+    if (0 != pthread_mutex_init(&p_pool->lock, NULL))
     {
         result = -1;
         goto cleanup;
     }
 
-    p_pool->thread_count = thread_count;
-    p_pool->shutdown = 0;
-    pthread_mutex_init(&p_pool->lock, NULL);
-    sem_init(&p_pool->task_counter, 0, 0);
+    if (0 != sem_init(&p_pool->task_counter, 0, 0))
+    {
+        result = -1;
+        goto cleanup_mutex;
+    }
 
     p_pool->p_threads = (pthread_t *)malloc(sizeof(pthread_t) * thread_count);
 
     if (NULL == p_pool->p_threads)
     {
         result = -1;
-        goto cleanup;
+        goto cleanup_sem;
     }
 
     p_pool->p_task_queue = (queue_t *)malloc(sizeof(queue_t));
@@ -63,39 +78,61 @@ int8_t threadpool_init(threadpool_t ** pp_pool, const uint32_t thread_count)
     if (NULL == p_pool->p_task_queue)
     {
         result = -1;
-        goto cleanup;
+        goto cleanup_sem;
     }
 
     if (0 != queue_init(p_pool->p_task_queue))
     {
         result = -1;
-        goto cleanup;
+        goto cleanup_queue;
     }
 
+    uint32_t created = 0;
     for (uint32_t i = 0; i < thread_count; ++i)
     {
-        pthread_create(&p_pool->p_threads[i], NULL, worker_thread,
-        (void *)p_pool);
+        if (0 != pthread_create(&p_pool->p_threads[i], NULL, worker_thread, (void *)p_pool))
+        {
+            result = -1;
+            break;
+        }
+        ++created;
     }
 
-    //alloc: pool, threads, task queue
+    if (0 != result)
+    {
+        /* wake and join any threads created before the failure, then tear down */
+        pthread_mutex_lock(&p_pool->lock);
+        p_pool->shutdown = 1;
+        pthread_mutex_unlock(&p_pool->lock);
+
+        for (uint32_t i = 0; i < created; ++i)
+        {
+            sem_post(&p_pool->task_counter);
+        }
+
+        for (uint32_t i = 0; i < created; ++i)
+        {
+            pthread_join(p_pool->p_threads[i], NULL);
+        }
+
+        goto cleanup_queue;
+    }
+
     return result;
 
+    cleanup_queue:
+        queue_destroy(&p_pool->p_task_queue);
+
+    cleanup_sem:
+        free(p_pool->p_threads);
+        sem_destroy(&p_pool->task_counter);
+
+    cleanup_mutex:
+        pthread_mutex_destroy(&p_pool->lock);
+
     cleanup:
-        if (NULL != p_pool->p_task_queue)
-        {
-            free(p_pool->p_task_queue);
-        }
-
-        if (NULL != p_pool->p_threads)
-        {
-            free(p_pool->p_threads);
-        }
-
-        if (NULL != p_pool)
-        {
-            free(p_pool);
-        }
+        free(p_pool);
+        *pp_pool = NULL;
         return result;
 }
 
@@ -132,9 +169,10 @@ int8_t threadpool_add_task(threadpool_t * p_pool, void (*func)(void *), void * p
         return -1;
     }
 
-    pthread_mutex_unlock(&p_pool->lock);
-
+    /* post while still holding the lock so destroy can't free the pool first */
     sem_post(&p_pool->task_counter);
+
+    pthread_mutex_unlock(&p_pool->lock);
 
     return 0;
 }
@@ -164,6 +202,8 @@ int8_t threadpool_destroy(threadpool_t ** pp_pool)
 
     queue_destroy(&p_pool->p_task_queue);
     free(p_pool->p_threads);
+    sem_destroy(&p_pool->task_counter);
+    pthread_mutex_destroy(&p_pool->lock);
     free(p_pool);
     *pp_pool = NULL;
 
