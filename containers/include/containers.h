@@ -18,7 +18,7 @@
  * @return uint64_t The resulting hash value.
  */
 typedef uint64_t (*hash_function_t)(const void * p_key);
-typedef int8_t (*compare_function_t)(const void * p_key1, const void * p_key2);
+typedef int64_t (*compare_function_t)(const void * p_key1, const void * p_key2);
 
 
 typedef struct node
@@ -182,7 +182,9 @@ int8_t hashtable_init(hashtable_t ** pp_hashtable,
     hash_function_t hash_func, compare_function_t compare_func);
 
 /**
- * @brief Inserts a key-value pair into the hashtable.
+ * @brief Inserts a key-value pair into the hashtable. Takes ownership of
+ *        p_key and p_value; both are freed on delete/destroy. On an existing
+ *        key, the previously stored key and value are freed.
  * @param p_hashtable Pointer to the hashtable.
  * @param p_key Pointer to the key.
  * @param p_value Pointer to the value.
@@ -200,7 +202,8 @@ int8_t hashtable_insert(hashtable_t * p_hashtable, void * p_key, void * p_value)
 int8_t hashtable_search(hashtable_t * p_hashtable, void * p_key, void ** pp_value);
 
 /**
- * @brief Deletes a key-value pair from the hashtable.
+ * @brief Deletes a key-value pair from the hashtable. Frees the stored key
+ *        and value.
  * @param p_hashtable Pointer to the hashtable.
  * @param p_key Pointer to the key to be deleted.
  * @return int8_t Status code indicating success or failure.
@@ -208,18 +211,18 @@ int8_t hashtable_search(hashtable_t * p_hashtable, void * p_key, void ** pp_valu
 int8_t hashtable_delete(hashtable_t * p_hashtable, void * p_key);
 
 /**
- * @brief Destroys the hashtable and frees associated data.
+ * @brief Destroys the hashtable, freeing all stored keys, values, buckets,
+ *        and the structure itself.
  * @param pp_hashtable Pointer to the pointer of the hashtable to be destroyed.
  * @return int8_t Status code indicating success or failure.
  */
 int8_t hashtable_destroy(hashtable_t ** pp_hashtable);
 
 /**
- * @brief FNV-1a hash function.
- * @param key Pointer to the key data.
- * @param len Length of the key data.
+ * @brief FNV-1a hash function for null-terminated string keys.
+ * @param key Pointer to the null-terminated key string.
  * @return uint64_t Hash value.
  */
-uint64_t hash_fnv1a(const void *key, uint32_t len);
+uint64_t hash_fnv1a(const void *key);
 
 #endif

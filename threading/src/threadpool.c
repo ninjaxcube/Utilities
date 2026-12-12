@@ -1,5 +1,6 @@
 
 #include <stdlib.h>
+#include <errno.h>
 #include "../include/threadpool.h"
 
 static void * worker_thread(void * arg)
@@ -9,7 +10,17 @@ static void * worker_thread(void * arg)
     while (1)
     {
         task_t * p_task = NULL;
-        sem_wait(&p_pool->task_counter);
+        int sem_result = 0;
+
+        do
+        {
+            sem_result = sem_wait(&p_pool->task_counter);
+        } while (0 != sem_result && EINTR == errno);
+
+        if (0 != sem_result)
+        {
+            pthread_exit(NULL);
+        }
 
         pthread_mutex_lock(&p_pool->lock);
 
@@ -19,7 +30,7 @@ static void * worker_thread(void * arg)
             pthread_exit(NULL);
         }
 
-        if (0 != queue_dequeue(p_pool->p_task_queue, &p_task))
+        if (0 != queue_dequeue(p_pool->p_task_queue, (void **)&p_task))
         {
             pthread_mutex_unlock(&p_pool->lock);
             pthread_exit(NULL);
@@ -65,7 +76,7 @@ int8_t threadpool_init(threadpool_t ** pp_pool, const uint32_t thread_count)
         goto cleanup_mutex;
     }
 
-    p_pool->p_threads = (pthread_t *)malloc(sizeof(pthread_t) * thread_count);
+    p_pool->p_threads = (pthread_t *)calloc(1, sizeof(pthread_t) * thread_count);
 
     if (NULL == p_pool->p_threads)
     {
@@ -73,7 +84,7 @@ int8_t threadpool_init(threadpool_t ** pp_pool, const uint32_t thread_count)
         goto cleanup_sem;
     }
 
-    p_pool->p_task_queue = (queue_t *)malloc(sizeof(queue_t));
+    p_pool->p_task_queue = (queue_t *)calloc(1, sizeof(queue_t));
 
     if (NULL == p_pool->p_task_queue)
     {
@@ -143,7 +154,7 @@ int8_t threadpool_add_task(threadpool_t * p_pool, void (*func)(void *), void * p
         return -1;
     }
 
-    task_t * p_new_task = (task_t *)malloc(sizeof(task_t));
+    task_t * p_new_task = (task_t *)calloc(1, sizeof(task_t));
 
     if (NULL == p_new_task)
     {

@@ -3,7 +3,7 @@
 
 static node_t * node_create(void * p_data)
 {
-	node_t * p_node = (node_t *)malloc(sizeof(node_t));
+	node_t * p_node = (node_t *)calloc(1, sizeof(node_t));
 
 	if (NULL != p_node)
 	{
@@ -221,7 +221,7 @@ int8_t stack_push(stack_t * p_stack, void * p_data)
 {
 	node_t * p_node = NULL;
 
-	if (NULL == p_stack)
+	if (NULL == p_stack || NULL == p_data)
 	{
 		return -1;
 	}
@@ -329,7 +329,12 @@ int8_t queue_dequeue(queue_t * p_queue, void ** p_data)
 
 void * queue_peek(queue_t * p_queue)
 {
-	return (p_queue->p_head) ? p_queue->p_head->p_data : NULL;
+	if (NULL == p_queue || NULL == p_queue->p_head)
+	{
+		return NULL;
+	}
+
+	return p_queue->p_head->p_data;
 }
 
 void queue_destroy(queue_t ** pp_queue)
@@ -351,13 +356,13 @@ void queue_destroy(queue_t ** pp_queue)
 	*pp_queue = NULL;
 }
 
-uint64_t hash_fnv1a(const void *key, uint32_t len)
+uint64_t hash_fnv1a(const void *key)
 {
     const uint8_t *bytes = (const uint8_t *)key;
     uint64_t hash = FNV_OFFSET;
 
-    for (uint32_t i = 0; i < len; i++) {
-        hash ^= bytes[i];
+    while (*bytes != 0) {
+        hash ^= *bytes++;
         hash *= FNV_PRIME;
     }
 
@@ -367,14 +372,14 @@ uint64_t hash_fnv1a(const void *key, uint32_t len)
 int8_t hashtable_init(hashtable_t ** pp_hashtable,
     hash_function_t hash_func, compare_function_t compare_func)
 {
-	*pp_hashtable = NULL;
-
     if ((NULL == pp_hashtable) || (NULL == hash_func) || (NULL == compare_func))
     {
         return -1;
     }
 
-    *pp_hashtable = (hashtable_t *)malloc(sizeof(hashtable_t));
+    *pp_hashtable = NULL;
+
+    *pp_hashtable = (hashtable_t *)calloc(1, sizeof(hashtable_t));
 
     if (NULL == *pp_hashtable)
     {
@@ -386,6 +391,7 @@ int8_t hashtable_init(hashtable_t ** pp_hashtable,
     if (NULL == (*pp_hashtable)->pp_buckets)
     {
         free(*pp_hashtable);
+        *pp_hashtable = NULL;
         return -1;
     }
 
@@ -404,9 +410,16 @@ int8_t hashtable_insert(hashtable_t * p_hashtable, void * p_key, void * p_value)
 		return -1;
 	}
 
-	if (p_hashtable->size / p_hashtable->capacity > 1.00f)
+	if ((float)p_hashtable->size / p_hashtable->capacity > 1.00f)
 	{
-		if (hashtable_resize(p_hashtable, p_hashtable->capacity * 2) != 0)
+		uint32_t new_capacity = p_hashtable->capacity * 2;
+
+		if (new_capacity < p_hashtable->capacity)
+		{
+			return -1;
+		}
+
+		if (hashtable_resize(p_hashtable, new_capacity) != 0)
 		{
 			return -1;
 		}
@@ -419,13 +432,16 @@ int8_t hashtable_insert(hashtable_t * p_hashtable, void * p_key, void * p_value)
 	{
 		if (p_hashtable->compare_function(p_entry->p_key, p_key) == 0)
 		{
+			free(p_entry->p_value);
+			free(p_entry->p_key);
+			p_entry->p_key = p_key;
 			p_entry->p_value = p_value;
 			return 0;
 		}
 		p_entry = p_entry->p_next;
 	}
 
-	p_entry = (hashtable_entry_t *)malloc(sizeof(hashtable_entry_t));
+	p_entry = (hashtable_entry_t *)calloc(1, sizeof(hashtable_entry_t));
 	if (NULL == p_entry)
 	{
 		return -1;
@@ -485,6 +501,8 @@ int8_t hashtable_delete(hashtable_t * p_hashtable, void * p_key)
 			{
 				p_prev->p_next = p_entry->p_next;
 			}
+			free(p_entry->p_key);
+			free(p_entry->p_value);
 			free(p_entry);
 			p_hashtable->size--;
 			return 0;
@@ -511,6 +529,8 @@ int8_t hashtable_destroy(hashtable_t ** pp_hashtable)
 		while (p_entry != NULL)
 		{
 			hashtable_entry_t * p_next = p_entry->p_next;
+			free(p_entry->p_key);
+			free(p_entry->p_value);
 			free(p_entry);
 			p_entry = p_next;
 		}
