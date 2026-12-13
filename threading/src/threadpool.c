@@ -2,6 +2,7 @@
 #include <errno.h>
 #include "../include/threadpool.h"
 
+/* Loop: wait for a task, dequeue it under the lock, run it, then free it. */
 static void * worker_thread(void * arg)
 {
     threadpool_t * p_pool = (threadpool_t *)arg;
@@ -43,6 +44,8 @@ static void * worker_thread(void * arg)
     return NULL;
 }
 
+/* Allocate the pool, initialize sync primitives and the queue, then spawn
+ * workers; on any failure, tear down whatever was already created. */
 threadpool_status_t threadpool_init(threadpool_t ** pp_pool, const uint32_t thread_count)
 {
     threadpool_status_t result = THREADPOOL_STATUS_OK;
@@ -146,6 +149,7 @@ threadpool_status_t threadpool_init(threadpool_t ** pp_pool, const uint32_t thre
         return result;
 }
 
+/* Allocate a task, enqueue it under the lock, then signal a worker. */
 threadpool_status_t threadpool_add_task(threadpool_t * p_pool, void (*func)(void *), void * p_args)
 {
     if (NULL == p_pool || NULL == func)
@@ -187,6 +191,7 @@ threadpool_status_t threadpool_add_task(threadpool_t * p_pool, void (*func)(void
     return THREADPOOL_STATUS_OK;
 }
 
+/* Signal shutdown, join all workers, then release every pool resource. */
 threadpool_status_t threadpool_destroy(threadpool_t ** pp_pool)
 {
     if (NULL == pp_pool || NULL == *pp_pool)

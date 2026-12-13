@@ -1,6 +1,7 @@
 #include "../include/containers.h"
 #include <stdlib.h>
 
+/* Allocate a zeroed node and initialize its next pointer and data. */
 static node_t * node_create(void * p_data)
 {
     node_t * p_node = (node_t *)calloc(1, sizeof(node_t));
@@ -14,6 +15,7 @@ static node_t * node_create(void * p_data)
     return p_node;
 }
 
+/* Allocate a larger bucket array, rehash every entry into it, then swap it in. */
 static container_status_t hashtable_resize(hashtable_t * p_hashtable, uint32_t new_capacity)
 {
     if (NULL == p_hashtable)
@@ -52,6 +54,7 @@ static container_status_t hashtable_resize(hashtable_t * p_hashtable, uint32_t n
     return CONTAINER_STATUS_OK;
 }
 
+/* Reset the list to empty by clearing head, tail, and size. */
 container_status_t list_init(list_t * p_list)
 {
     if (NULL == p_list)
@@ -66,6 +69,7 @@ container_status_t list_init(list_t * p_list)
     return CONTAINER_STATUS_OK;
 }
 
+/* Allocate a node, link it after the tail, then advance the tail. */
 container_status_t list_push_back(list_t * p_list, void * p_data)
 {
     node_t * p_node = NULL;
@@ -96,6 +100,7 @@ container_status_t list_push_back(list_t * p_list, void * p_data)
     return CONTAINER_STATUS_OK;
 }
 
+/* Allocate a node, link it before the head, then update head and tail. */
 container_status_t list_push_front(list_t * p_list, void * p_data)
 {
     node_t * p_node = NULL;
@@ -124,6 +129,7 @@ container_status_t list_push_front(list_t * p_list, void * p_data)
     return CONTAINER_STATUS_OK;
 }
 
+/* Detach and free the head node, returning its data to the caller. */
 container_status_t list_pop_front(list_t * p_list, void ** p_data)
 {
     node_t * p_node = NULL;
@@ -153,6 +159,7 @@ container_status_t list_pop_front(list_t * p_list, void ** p_data)
     return CONTAINER_STATUS_OK;
 }
 
+/* Walk to the last node, unlink it, and return its data. */
 container_status_t list_pop_back(list_t * p_list, void ** p_data)
 {
     node_t * p_current;
@@ -195,6 +202,7 @@ container_status_t list_pop_back(list_t * p_list, void ** p_data)
     return CONTAINER_STATUS_OK;
 }
 
+/* Walk the list head to tail, invoking the callback for each node. */
 container_status_t list_traverse(list_t * p_list, void (*callback)(void * p_data))
 {
     node_t * p_current;
@@ -214,6 +222,7 @@ container_status_t list_traverse(list_t * p_list, void (*callback)(void * p_data
     return CONTAINER_STATUS_OK;
 }
 
+/* Drain every node (freeing its data), then free the list itself. */
 void list_destroy(list_t ** pp_list)
 {
     if (NULL == pp_list || NULL == *pp_list)
@@ -233,6 +242,7 @@ void list_destroy(list_t ** pp_list)
     *pp_list = NULL;
 }
 
+/* Reset the stack to empty by clearing top and size. */
 container_status_t stack_init(stack_t * p_stack)
 {
     if (NULL == p_stack)
@@ -246,6 +256,7 @@ container_status_t stack_init(stack_t * p_stack)
     return CONTAINER_STATUS_OK;
 }
 
+/* Allocate a node and push it onto the top of the stack. */
 container_status_t stack_push(stack_t * p_stack, void * p_data)
 {
     node_t * p_node = NULL;
@@ -269,6 +280,7 @@ container_status_t stack_push(stack_t * p_stack, void * p_data)
     return CONTAINER_STATUS_OK;
 }
 
+/* Detach and free the top node, returning its data to the caller. */
 container_status_t stack_pop(stack_t * p_stack, void ** p_data)
 {
     node_t * p_node = NULL;
@@ -292,6 +304,7 @@ container_status_t stack_pop(stack_t * p_stack, void ** p_data)
     return CONTAINER_STATUS_OK;
 }
 
+/* Drain every node (freeing its data), then free the stack itself. */
 void stack_destroy(stack_t ** pp_stack)
 {
     if (NULL == pp_stack || NULL == *pp_stack)
@@ -311,6 +324,7 @@ void stack_destroy(stack_t ** pp_stack)
     *pp_stack = NULL;
 }
 
+/* Reset the queue to empty by clearing head, tail, and size. */
 container_status_t queue_init(queue_t * p_queue)
 {
     if (NULL == p_queue)
@@ -325,6 +339,7 @@ container_status_t queue_init(queue_t * p_queue)
     return CONTAINER_STATUS_OK;
 }
 
+/* Allocate a node, link it after the tail, then advance the tail. */
 container_status_t queue_enqueue(queue_t * p_queue, void * p_data)
 {
     node_t * p_node = NULL;
@@ -356,6 +371,7 @@ container_status_t queue_enqueue(queue_t * p_queue, void * p_data)
     return CONTAINER_STATUS_OK;
 }
 
+/* Detach and free the head node, returning its data to the caller. */
 container_status_t queue_dequeue(queue_t * p_queue, void ** p_data)
 {
     node_t * p_node;
@@ -385,6 +401,7 @@ container_status_t queue_dequeue(queue_t * p_queue, void ** p_data)
     return CONTAINER_STATUS_OK;
 }
 
+/* Return the head node's data without removing it. */
 void * queue_peek(queue_t * p_queue)
 {
     if (NULL == p_queue || NULL == p_queue->p_head)
@@ -395,6 +412,7 @@ void * queue_peek(queue_t * p_queue)
     return p_queue->p_head->p_data;
 }
 
+/* Drain every node (freeing its data), then free the queue itself. */
 void queue_destroy(queue_t ** pp_queue)
 {
     if (NULL == pp_queue || NULL == *pp_queue)
@@ -414,6 +432,7 @@ void queue_destroy(queue_t ** pp_queue)
     *pp_queue = NULL;
 }
 
+/* Seed the FNV offset, then XOR and multiply each byte into the hash. */
 uint64_t hash_fnv1a(const void *key)
 {
     const uint8_t *bytes = (const uint8_t *)key;
@@ -427,6 +446,7 @@ uint64_t hash_fnv1a(const void *key)
     return hash;
 }
 
+/* Allocate the table and bucket array, then store the hash/compare callbacks. */
 container_status_t hashtable_init(hashtable_t ** pp_hashtable,
     hash_function_t hash_func, compare_function_t compare_func)
 {
@@ -461,6 +481,7 @@ container_status_t hashtable_init(hashtable_t ** pp_hashtable,
     return CONTAINER_STATUS_OK;
 }
 
+/* Grow if full, then update an existing entry or prepend a new one. */
 container_status_t hashtable_insert(hashtable_t * p_hashtable, void * p_key, void * p_value)
 {
     if (NULL == p_hashtable || NULL == p_key || NULL == p_value)
@@ -516,6 +537,7 @@ container_status_t hashtable_insert(hashtable_t * p_hashtable, void * p_key, voi
     return CONTAINER_STATUS_OK;
 }
 
+/* Hash to a bucket, scan the chain for the key, and return its value. */
 container_status_t hashtable_search(hashtable_t * p_hashtable, void * p_key, void ** pp_value)
 {
     if (NULL == p_hashtable || NULL == p_key || NULL == pp_value)
@@ -539,6 +561,7 @@ container_status_t hashtable_search(hashtable_t * p_hashtable, void * p_key, voi
     return CONTAINER_STATUS_ERROR_NOT_FOUND;
 }
 
+/* Hash to a bucket, unlink the matching entry, and free it plus its key/value. */
 container_status_t hashtable_delete(hashtable_t * p_hashtable, void * p_key)
 {
     if (NULL == p_hashtable || NULL == p_key)
@@ -575,6 +598,7 @@ container_status_t hashtable_delete(hashtable_t * p_hashtable, void * p_key)
     return CONTAINER_STATUS_ERROR_NOT_FOUND;
 }
 
+/* Free every entry, the bucket array, and the table itself. */
 container_status_t hashtable_destroy(hashtable_t ** pp_hashtable)
 {
     if (NULL == pp_hashtable || NULL == *pp_hashtable)
