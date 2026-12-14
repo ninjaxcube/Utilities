@@ -4,11 +4,13 @@
  *
  * The containers module provides a collection of general-purpose data
  * structures: singly linked lists, stacks, queues, and a chained hash table.
- * All containers store caller-provided `void *` pointers and therefore do not
- * inspect, copy, or transfer ownership of the pointed-to memory. The one
- * exception is the hash table, which takes ownership of the keys and values
- * supplied to hashtable_insert() and frees them when an entry is overwritten,
- * deleted, or the table is destroyed.
+ * All containers store caller-provided `void *` pointers rather than copying
+ * the pointed-to memory. The list, stack, and queue take ownership of each
+ * pointer when it is pushed/enqueued and free it with free() when the
+ * container is destroyed; the matching pop/dequeue operation transfers
+ * ownership of the removed pointer back to the caller. The hash table likewise
+ * takes ownership of the keys and values supplied to hashtable_insert() and
+ * frees them when an entry is overwritten, deleted, or the table is destroyed.
  *
  * Every function that can fail returns a container_status_t value rather than
  * a bare integer so callers can distinguish the specific failure mode. See the
@@ -22,6 +24,12 @@
 #define FNV_OFFSET 14695981039346656037ULL
 #define FNV_PRIME 1099511628211ULL
 #define INITIAL_HASHTABLE_CAPACITY 16
+
+typedef struct buffer
+{
+    uint32_t buf_len;
+    uint8_t buffer[];
+} buffer_t;
 
 /**
  * @brief Status codes returned by the containers module.
@@ -132,10 +140,13 @@ container_status_t list_init(list_t * p_list);
 /**
  * @brief Appends a node to the back of the list.
  *
- * The list stores the pointer as-is and does not take ownership of @p p_data.
+ * Ownership of @p p_data is transferred to the list. The pointer is stored
+ * as-is and is freed by list_destroy(); the caller must not free it while the
+ * list still holds it.
  *
  * @param p_list Pointer to the list to which data will be pushed.
- * @param p_data Pointer to the pre-allocated data to be added to the list.
+ * @param p_data Pointer to the data to be added to the list. Ownership passes
+ *               to the list.
  * @return container_status_t CONTAINER_STATUS_OK on success,
  *         CONTAINER_STATUS_ERROR_INVALID_ARGUMENT if @p p_list or @p p_data is
  *         NULL, or CONTAINER_STATUS_ERROR_ALLOCATION if the new node could not
@@ -146,10 +157,13 @@ container_status_t list_push_back(list_t * p_list, void * p_data);
 /**
  * @brief Appends a node to the front of the list.
  *
- * The list stores the pointer as-is and does not take ownership of @p p_data.
+ * Ownership of @p p_data is transferred to the list. The pointer is stored
+ * as-is and is freed by list_destroy(); the caller must not free it while the
+ * list still holds it.
  *
  * @param p_list Pointer to the list to which data will be pushed.
- * @param p_data Pointer to the pre-allocated data to be added to the list.
+ * @param p_data Pointer to the data to be added to the list. Ownership passes
+ *               to the list.
  * @return container_status_t CONTAINER_STATUS_OK on success,
  *         CONTAINER_STATUS_ERROR_INVALID_ARGUMENT if @p p_list or @p p_data is
  *         NULL, or CONTAINER_STATUS_ERROR_ALLOCATION if the new node could not
@@ -160,11 +174,12 @@ container_status_t list_push_front(list_t * p_list, void * p_data);
 /**
  * @brief Removes a node from the back of the list.
  *
- * The node itself is freed, but the data pointer stored inside it is returned
- * to the caller and remains owned by the caller.
+ * The node itself is freed and ownership of its data pointer is transferred
+ * back to the caller through @p p_data. The caller becomes responsible for
+ * freeing that pointer.
  *
  * @param p_list Pointer to the list from which data will be popped.
- * @param p_data Pointer to the pre-allocated data to store the removed element.
+ * @param p_data Address of a `void *` that receives the removed data pointer.
  * @return container_status_t CONTAINER_STATUS_OK on success,
  *         CONTAINER_STATUS_ERROR_INVALID_ARGUMENT if @p p_list or @p p_data is
  *         NULL, or CONTAINER_STATUS_ERROR_EMPTY if the list is empty.
@@ -174,11 +189,12 @@ container_status_t list_pop_back(list_t * p_list, void ** p_data);
 /**
  * @brief Removes a node from the front of the list.
  *
- * The node itself is freed, but the data pointer stored inside it is returned
- * to the caller and remains owned by the caller.
+ * The node itself is freed and ownership of its data pointer is transferred
+ * back to the caller through @p p_data. The caller becomes responsible for
+ * freeing that pointer.
  *
  * @param p_list Pointer to the list from which data will be popped.
- * @param p_data Pointer to the pre-allocated data to store the removed element.
+ * @param p_data Address of a `void *` that receives the removed data pointer.
  * @return container_status_t CONTAINER_STATUS_OK on success,
  *         CONTAINER_STATUS_ERROR_INVALID_ARGUMENT if @p p_list or @p p_data is
  *         NULL, or CONTAINER_STATUS_ERROR_EMPTY if the list is empty.
@@ -220,10 +236,13 @@ container_status_t stack_init(stack_t * p_stack);
 /**
  * @brief Pushes a new element onto the stack.
  *
- * The stack stores the pointer as-is and does not take ownership of @p p_data.
+ * Ownership of @p p_data is transferred to the stack. The pointer is stored
+ * as-is and is freed by stack_destroy(); the caller must not free it while the
+ * stack still holds it.
  *
  * @param p_stack Pointer to the stack to which data will be pushed.
- * @param p_data Pointer to the pre-allocated data to be added to the stack.
+ * @param p_data Pointer to the data to be added to the stack. Ownership passes
+ *               to the stack.
  * @return container_status_t CONTAINER_STATUS_OK on success,
  *         CONTAINER_STATUS_ERROR_INVALID_ARGUMENT if @p p_stack or @p p_data is
  *         NULL, or CONTAINER_STATUS_ERROR_ALLOCATION if the new node could not
@@ -234,11 +253,12 @@ container_status_t stack_push(stack_t * p_stack, void * p_data);
 /**
  * @brief Pops the top element from the stack.
  *
- * The node itself is freed, but the data pointer stored inside it is returned
- * to the caller and remains owned by the caller.
+ * The node itself is freed and ownership of its data pointer is transferred
+ * back to the caller through @p p_data. The caller becomes responsible for
+ * freeing that pointer.
  *
  * @param p_stack Pointer to the stack from which data will be popped.
- * @param p_data Pointer to the pre-allocated data to store the removed element.
+ * @param p_data Address of a `void *` that receives the removed data pointer.
  * @return container_status_t CONTAINER_STATUS_OK on success,
  *         CONTAINER_STATUS_ERROR_INVALID_ARGUMENT if @p p_stack or @p p_data is
  *         NULL, or CONTAINER_STATUS_ERROR_EMPTY if the stack is empty.
@@ -269,10 +289,13 @@ container_status_t queue_init(queue_t * p_queue);
 /**
  * @brief Enqueues a new element into the queue.
  *
- * The queue stores the pointer as-is and does not take ownership of @p p_data.
+ * Ownership of @p p_data is transferred to the queue. The pointer is stored
+ * as-is and is freed by queue_destroy(); the caller must not free it while the
+ * queue still holds it.
  *
  * @param p_queue Pointer to the queue to which data will be added.
- * @param p_data Pointer to the pre-allocated data to be added to the queue.
+ * @param p_data Pointer to the data to be added to the queue. Ownership passes
+ *               to the queue.
  * @return container_status_t CONTAINER_STATUS_OK on success,
  *         CONTAINER_STATUS_ERROR_INVALID_ARGUMENT if @p p_queue or @p p_data is
  *         NULL, or CONTAINER_STATUS_ERROR_ALLOCATION if the new node could not
@@ -283,11 +306,12 @@ container_status_t queue_enqueue(queue_t * p_queue, void * p_data);
 /**
  * @brief Dequeues an element from the queue, deletes node, retains data.
  *
- * The node itself is freed, but the data pointer stored inside it is returned
- * to the caller and remains owned by the caller.
+ * The node itself is freed and ownership of its data pointer is transferred
+ * back to the caller through @p p_data. The caller becomes responsible for
+ * freeing that pointer.
  *
  * @param p_queue Pointer to the queue from which data will be removed.
- * @param p_data Pointer to the pre-allocated data to store the removed element.
+ * @param p_data Address of a `void *` that receives the removed data pointer.
  * @return container_status_t CONTAINER_STATUS_OK on success,
  *         CONTAINER_STATUS_ERROR_INVALID_ARGUMENT if @p p_queue or @p p_data is
  *         NULL, or CONTAINER_STATUS_ERROR_EMPTY if the queue is empty.
@@ -296,6 +320,9 @@ container_status_t queue_dequeue(queue_t * p_queue, void ** p_data);
 
 /**
  * @brief Peeks at the front element of the queue without removing it.
+ *
+ * The returned pointer is borrowed: the queue retains ownership and will free
+ * it in queue_destroy() unless it is first removed with queue_dequeue().
  *
  * @param p_queue Pointer to the queue to be peeked.
  * @return void* Pointer to the front element's data, or NULL if @p p_queue is
