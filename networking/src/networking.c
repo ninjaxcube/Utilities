@@ -11,7 +11,44 @@
 #define MAX_PORT 65535
 #define PORT_STRLEN 6
 
-static int net_resolve_helper(const char * host, uint16_t port,
+static net_status_t addr_constructor(struct addrinfo * addrinfo, uint32_t port,
+net_ipver ip_version, net_addr_t * out_addr)
+{
+   if (NULL == addrinfo || MIN_PORT > port || MAX_PORT < port ||
+    NULL == out_addr) 
+   {
+       return NET_STATUS_INVALID_ARGS;
+   }
+
+   *out_addr = (net_addr_t)
+   {
+       .version = ip_version,
+       .port = port,
+       .addr_len = addrinfo->ai_addrlen,
+       .addr = addrinfo->ai_addr,
+       .ip_str = {0}
+   };
+
+   return ntop_helper(addrinfo, out_addr->ip_str);
+
+}
+static net_status_t ntop_helper( const struct addrinfo * p, char * out_buf)
+{
+    void * casted_addr = NULL;
+
+    if (NET_IPv4 == p->ai_family)
+    {
+        casted_addr = &((struct sockaddr_in *)&p->ai_addr)->sin_addr;
+    }
+    else if (NET_IPv6 == p->ai_family)
+    {
+        casted_addr = &((struct sockaddr_in6 *)&p->ai_addr)->sin6_addr;
+    }
+    
+    return inet_ntop(p->ai_family, casted_addr, out_buf, p->ai_addrlen);
+}
+
+static int resolve_helper(const char * host, uint16_t port,
 net_socktype_t sock_type, net_ipver ip_version, bool local,
 struct addrinfo ** pp_results)
 {
@@ -39,16 +76,23 @@ struct addrinfo ** pp_results)
     {
         return NET_STATUS_FAILED_GAI;
     }
+
+    return NET_STATUS_OK;
 }
 
 net_status_t net_resolve_host(const char * host, uint16_t port,
-net_socktype_t sock_type, net_ipver ip_version, net_sock_t * sock)
+net_socktype_t sock_type, net_ipver ip_version, net_sock_t * p_sock)
 {
+    if (NULL == p_sock)
+    {
+        return NET_STATUS_INVALID_ARGS;
+    }
+
     struct addrinfo *res, *p;
     net_status_t status = NET_STATUS_OK;
     int fd_socket = -1;
 
-    net_addr_t addr = 
+    net_addr_t addr = (net_addr_t)
     {
         .ip_str = {0}, /* printable */
         .port = port, /* printable */
@@ -57,35 +101,44 @@ net_socktype_t sock_type, net_ipver ip_version, net_sock_t * sock)
         .version = ip_version
     };
 
-    status = net_resolve_helper(host, port, sock_type, ip_version, false, &res);
+    status = resolve_helper(host, port, sock_type, ip_version, false, &res);
 
     if (NET_STATUS_OK != status)
     {
         return status;
     }
     
-
     for (p = res; NULL != p; p->ai_next)
     {
-        if (ip_version == p->ai_family)
+        if (ip_version == p->ai_family && sock_type == p->ai_socktype)
         {
             fd_socket = socket(p->ai_family, p->ai_socktype, p->ai_protocol);
             
             if (0 != connect(fd_socket, p->ai_addr, p->ai_addrlen))
             {
+                close(fd_socket);
                 continue;
             }
             else
             {
-                memcpy(&addr.addr, p->ai_addr, p->ai_addrlen);
-                addr.addr_len = p->ai_addrlen;
-                addr.version = ip_version;
-                /* converting address to string for the ip_str field
-                   populating the net_addr_t struct to be returned
-                   freeing res
-                */
+                if (NET_STATUS_OK != addr_constructor(p, port, ip_version, &addr))
+                {
+                    return NET_STATUS_FAILED_CALL;
+                }
+
+                freeaddrinfo(res);
+
+                *p_sock = (net_sock_t)
+                {
+                    .addr = addr,
+                    .sock_type = sock_type,
+                    .fd_sock = fd_socket,
+                    .local = false,
+                };
+                
+                return NET_STATUS_OK;
             }
         }
     }
-
+    return NET_STATUS_INVALID_ADDRESS_FAMILY;
 }
