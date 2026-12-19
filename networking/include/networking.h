@@ -1,8 +1,13 @@
 #ifndef NETWORKING_H
 #define NETWORKING_H
 #include <stdbool.h>
-#include <errno.h>
+#include <stdint.h>
+#include <sys/socket.h>
+#include <netinet/in.h>
+#include <arpa/inet.h>
 #include "../../containers/include/containers.h"
+
+#define ERR_MSG_LEN 256
 
 typedef enum net_socktype
 {
@@ -20,11 +25,16 @@ typedef enum net_status
 {
     NET_STATUS_OK = 0,
     NET_STATUS_INVALID_ARGS = 1,
-    NET_STATUS_FAILED_GAI = 2,
-    NET_STATUS_FAILED_CALL = 3,
-    NET_STATUS_INVALID_ADDRESS_FAMILY = EAFNOSUPPORT,
-    NET_EXCEED_SIZE = ENOSPC,
+    NET_STATUS_SYSTEM = 3,
+    NET_STATUS_GAI = 4,
+    NET_STATUS_UNRESOLVED = 5
 } net_status_t;
+
+typedef struct net_error
+{
+    int code;
+    char msg[ERR_MSG_LEN];
+} net_error_t;
 
 typedef struct net_addr
 {
@@ -42,8 +52,5 @@ typedef struct net_sock
     int fd_sock;
     bool local;
 } net_sock_t;
-
-net_status_t net_resolve_host(const char * host, uint16_t port,
-net_socktype_t sock_type, net_ipver ip_version, net_sock_t * sock);
 
 #endif

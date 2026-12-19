@@ -28,7 +28,7 @@
 typedef struct buffer
 {
     uint32_t buf_len;
-    uint8_t buffer[];
+    uint8_t * p_buffer;
 } buffer_t;
 
 /**
